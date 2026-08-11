@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Street Dash</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101216;color:#fff;font-family:Arial,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;overflow:hidden}
+#wrap{width:min(900px,100vw);position:relative}
+canvas{display:block;width:100%;height:auto;background:#171a20;border-radius:14px;box-shadow:0 12px 50px #000}
+#help{position:absolute;left:16px;bottom:14px;font-size:13px;opacity:.7}
+#start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0008;border-radius:14px}
+button{border:0;border-radius:10px;padding:13px 28px;font-size:18px;font-weight:700;cursor:pointer}
+h1{font-size:52px;margin:0 0 8px;text-transform:uppercase;letter-spacing:3px}
+p{opacity:.8}
+</style>
+</head>
+<body>
+<div id="wrap">
+<canvas id="game" width="900" height="520"></canvas>
+<div id="start">
+  <h1>Street Dash</h1>
+  <p>Move left and right. Dodge cars and grab cash.</p>
+  <button onclick="startGame()">PLAY</button>
+</div>
+<div id="help">A / D or ← / → &nbsp; • &nbsp; Space = restart</div>
+</div>
+<script>
+const c=document.getElementById("game"),x=c.getContext("2d");
+let running=false,score=0,best=+localStorage.streetDashBest||0,speed=5,spawn=0;
+let player={lane:1,y:410,w:48,h:70,target:1};
+let cars=[],cash=[],keys={};
+
+function laneX(l){return 315+l*135}
+function reset(){score=0;speed=5;spawn=0;cars=[];cash=[];player.target=1;player.lane=1}
+function startGame(){reset();running=true;document.getElementById("start").style.display="none";requestAnimationFrame(loop)}
+addEventListener("keydown",e=>{
+ keys[e.key.toLowerCase()]=true;
+ if(["arrowleft","arrowright"," "].includes(e.key.toLowerCase()))e.preventDefault();
+ if(running&&(e.key==="ArrowLeft"||e.key.toLowerCase()==="a"))player.target=Math.max(0,player.target-1);
+ if(running&&(e.key==="ArrowRight"||e.key.toLowerCase()==="d"))player.target=Math.min(2,player.target+1);
+ if(!running&&e.key===" ")startGame();
+});
+addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+
+function rect(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
+function spawnThing(){
+ let l=Math.floor(Math.random()*3);
+ if(Math.random()<.72)cars.push({lane:l,y:-90,w:52,h:78,kind:Math.random()<.5?0:1});
+ else cash.push({lane:l,y:-30,w:26,h:26});
+}
+function drawRoad(){
+ x.fillStyle="#171a20";x.fillRect(0,0,900,520);
+ x.fillStyle="#2b2e35";x.fillRect(255,0,390,520);
+ x.fillStyle="#555963";x.fillRect(255,0,8,520);x.fillRect(637,0,8,520);
+ x.strokeStyle="#777b83";x.lineWidth=5;x.setLineDash([28,25]);
+ for(let i=1;i<3;i++){x.beginPath();x.moveTo(255+i*130,0);x.lineTo(255+i*130,520);x.stroke()}
+ x.setLineDash([]);
+ // skyline
+ for(let i=0;i<14;i++){let h=50+(i*37)%100;x.fillStyle=i%2?"#20242b":"#252931";x.fillRect(i*70,250-h,55,h)}
+}
+function drawPlayer(){
+ let px=laneX(player.lane)-player.w/2;
+ x.fillStyle="#53b6ff";x.fillRect(px,player.y,player.w,player.h);
+ x.fillStyle="#111";x.fillRect(px+8,player.y+12,32,16);
+ x.fillStyle="#fff";x.fillRect(px+6,player.y+42,10,20);x.fillRect(px+32,player.y+42,10,20);
+}
+function drawCar(o){
+ let px=laneX(o.lane)-o.w/2;
+ x.fillStyle=o.kind?"#e34d4d":"#f0b43c";x.fillRect(px,o.y,o.w,o.h);
+ x.fillStyle="#111";x.fillRect(px+7,o.y+12,38,18);x.fillRect(px+7,o.y+49,38,15);
+}
+function drawCash(o){
+ let px=laneX(o.lane)-13;
+ x.fillStyle="#55e37a";x.beginPath();x.arc(px+13,o.y+13,13,0,Math.PI*2);x.fill();
+ x.fillStyle="#0d2413";x.font="bold 15px Arial";x.textAlign="center";x.fillText("$",px+13,o.y+18);
+}
+function gameOver(){
+ running=false;best=Math.max(best,Math.floor(score));localStorage.streetDashBest=best;
+ document.getElementById("start").style.display="flex";
+ document.querySelector("#start h1").textContent="GAME OVER";
+ document.querySelector("#start p").textContent=`Score: ${Math.floor(score)}  •  Best: ${best}`;
+ document.querySelector("#start button").textContent="PLAY AGAIN";
+}
+function loop(){
+ if(!running)return;
+ drawRoad();
+ speed+=.0015;spawn-=1;
+ if(spawn<=0){spawnThing();spawn=Math.max(24,62-speed*3)}
+ player.lane+=(player.target-player.lane)*.18;
+ cars.forEach(o=>o.y+=speed);
+ cash.forEach(o=>o.y+=speed);
+ let p={x:laneX(player.lane)-player.w/2,y:player.y,w:player.w,h:player.h};
+ for(const o of cars){let q={x:laneX(o.lane)-o.w/2,y:o.y,w:o.w,h:o.h};if(rect(p,q))return gameOver()}
+ cash=cash.filter(o=>{let q={x:laneX(o.lane)-13,y:o.y,w:26,h:26};if(rect(p,q)){score+=100;return false}return o.y<550});
+ cars=cars.filter(o=>o.y<550);
+ score+=.12;
+ cars.forEach(drawCar);cash.forEach(drawCash);drawPlayer();
+ x.fillStyle="#fff";x.font="bold 22px Arial";x.textAlign="left";x.fillText("SCORE "+Math.floor(score),22,34);
+ x.font="16px Arial";x.fillText("BEST "+best,22,58);
+ requestAnimationFrame(loop);
+}
+drawRoad();drawPlayer();
+</script>
+</body>
+</html>
